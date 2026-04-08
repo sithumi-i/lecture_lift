@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "872748064511",
+    "project_id": "lecturelift-10897",
+    "storage_bucket": "lecturelift-10897.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:872748064511:android:a8e48c8ab4ab1a062276ca",
+        "android_client_info": {
+          "package_name": "com.sithumi.lecturelift"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCgm1OZImcvTiVYCPhXjAo5zRsgqD5GGY4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
