@@ -19,6 +19,7 @@ class _AddSessionScreenState extends State<AddSessionScreen> {
   bool _isLive = false;
   late int _timestamp;
   String? _adminFaculty;
+  String? _currentUserId;
   bool _isLoading = true;
 
   final Map<String, List<String>> _facultyToDegrees = {
@@ -61,12 +62,13 @@ class _AddSessionScreenState extends State<AddSessionScreen> {
     _selectedDegree = widget.sessionData?['degree'];
     _isLive = widget.sessionData?['isLive'] ?? false;
     _timestamp = widget.sessionData?['timestamp'] ?? DateTime.now().millisecondsSinceEpoch;
-    _loadAdminFaculty();
+    _loadAdminData();
   }
 
-  void _loadAdminFaculty() async {
+  void _loadAdminData() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user != null) {
+      _currentUserId = user.uid;
       final snapshot = await FirebaseDatabase.instance.ref().child('users').child(user.uid).get();
       if (snapshot.exists) {
         final data = snapshot.value as Map?;
@@ -115,6 +117,7 @@ class _AddSessionScreenState extends State<AddSessionScreen> {
         'isLive': _isLive,
         'timestamp': _timestamp,
         'faculty': _adminFaculty,
+        'adminID': _currentUserId, // Store the ID of the creator
       };
 
       if (widget.sessionId == null) {

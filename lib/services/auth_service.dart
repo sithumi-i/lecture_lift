@@ -47,4 +47,13 @@ class AuthService {
     final event = await _db.child('users').child(uid).once();
     return event.snapshot;
   }
+
+  Future<void> sendPasswordResetEmail(String email) async {
+    try {
+      await _auth.sendPasswordResetEmail(email: email);
+    } catch (e) {
+      debugPrint(e.toString());
+      rethrow;
+    }
+  }
 }

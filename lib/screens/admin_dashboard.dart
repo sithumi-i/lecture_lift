@@ -16,6 +16,8 @@ class AdminDashboard extends StatefulWidget {
 class _AdminDashboardState extends State<AdminDashboard> with SingleTickerProviderStateMixin {
   late TabController _tabController;
   String? _adminFirstName;
+  String? _adminFaculty;
+  String? _currentUserId;
   late Stream<DatabaseEvent> _sessionsStream;
   Map<dynamic, dynamic>? _cachedSessions;
 
@@ -23,6 +25,7 @@ class _AdminDashboardState extends State<AdminDashboard> with SingleTickerProvid
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
+    // Optimization: Single broadcast stream for multiple tab listeners
     _sessionsStream = FirebaseDatabase.instance.ref().child('sessions').onValue.asBroadcastStream();
     _loadAdminData();
   }
@@ -30,11 +33,14 @@ class _AdminDashboardState extends State<AdminDashboard> with SingleTickerProvid
   void _loadAdminData() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user != null) {
+      _currentUserId = user.uid;
       final snapshot = await FirebaseDatabase.instance.ref().child('users').child(user.uid).get();
       if (snapshot.exists) {
         final data = snapshot.value as Map?;
         setState(() {
+          // Greet using First Name
           _adminFirstName = data?['firstName'] ?? (data?['name']?.split(' ').first);
+          _adminFaculty = data?['faculty'];
         });
       }
     }
@@ -51,7 +57,7 @@ class _AdminDashboardState extends State<AdminDashboard> with SingleTickerProvid
     return Scaffold(
       appBar: AppBar(
         title: Text('Hello, ${_adminFirstName ?? "Admin"}'),
-        automaticallyImplyLeading: false,
+        automaticallyImplyLeading: false, // No back arrow on dashboard
         bottom: TabBar(
           controller: _tabController,
           labelColor: Colors.white,
@@ -78,16 +84,12 @@ class _AdminDashboardState extends State<AdminDashboard> with SingleTickerProvid
             if (snapshot.data!.snapshot.value != null) {
               _cachedSessions = snapshot.data!.snapshot.value as Map<dynamic, dynamic>;
             } else {
-              _cachedSessions = {}; // Database node is empty
+              _cachedSessions = {}; // Node is empty
             }
           }
 
           if (_cachedSessions == null) {
             return const Center(child: CircularProgressIndicator());
-          }
-
-          if (_cachedSessions!.isEmpty) {
-            return const Center(child: Text("No sessions found."));
           }
 
           return TabBarView(
@@ -104,20 +106,34 @@ class _AdminDashboardState extends State<AdminDashboard> with SingleTickerProvid
         onPressed: () {
           Navigator.push(context, MaterialPageRoute(builder: (context) => const AddSessionScreen()));
         },
-        child: const Icon(Icons.add),
+        backgroundColor: AppTheme.primaryPurple,
+        child: const Icon(Icons.add, color: Colors.white),
       ),
     );
   }
 
   Widget _buildFilteredList(String filter) {
+    if (_cachedSessions!.isEmpty) return const Center(child: Text("No sessions found."));
+
+    final now = DateTime.now().millisecondsSinceEpoch;
+
     List<MapEntry<dynamic, dynamic>> sessions = _cachedSessions!.entries.where((entry) {
       final session = entry.value as Map;
+      
+      // 1. Privacy Check: Only see sessions created by this admin
+      if (session['adminID'] != _currentUserId) return false;
+
+      // 2. Faculty Check: Only see sessions from admin's faculty
+      if (session['faculty'] != _adminFaculty) return false;
+
       final int timestamp = session['timestamp'] ?? 0;
       final bool isLive = session['isLive'] ?? false;
-      final now = DateTime.now().millisecondsSinceEpoch;
+
+      // 3. History Filter: Hide past sessions from dashboard tabs
+      if (!isLive && timestamp < now) return false;
 
       if (filter == 'upcoming') {
-        return timestamp > now && !isLive;
+        return timestamp >= now && !isLive;
       } else if (filter == 'ongoing') {
         return isLive;
       }
@@ -126,12 +142,18 @@ class _AdminDashboardState extends State<AdminDashboard> with SingleTickerProvid
 
     if (sessions.isEmpty) return const Center(child: Text("No sessions found in this category."));
 
+    // Sort: Newest scheduled first
+    sessions.sort((a, b) => (b.value['timestamp'] as int).compareTo(a.value['timestamp'] as int));
+
     return ListView.builder(
       itemCount: sessions.length,
+      padding: const EdgeInsets.symmetric(vertical: 8),
       itemBuilder: (context, index) {
         var session = sessions[index].value as Map;
         String sessionId = sessions[index].key;
         DateTime scheduledDate = DateTime.fromMillisecondsSinceEpoch(session['timestamp'] as int);
+        
+        // High-Fidelity Date Formatting
         String formattedDate = DateFormat('EEEE, MMMM d').format(scheduledDate);
         String daySuffix = 'th';
         int day = scheduledDate.day;
@@ -249,9 +271,11 @@ class _AdminDashboardState extends State<AdminDashboard> with SingleTickerProvid
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           TextButton(
-            onPressed: () {
-              FirebaseDatabase.instance.ref().child('sessions').child(id).remove();
-              Navigator.pop(context);
+            onPressed: () async {
+              // Complete Cleanup: Metadata + Questions
+              await FirebaseDatabase.instance.ref().child('sessions').child(id).remove();
+              await FirebaseDatabase.instance.ref().child('questions').child(id).remove();
+              if (mounted) Navigator.pop(context);
             },
             child: const Text('Delete', style: TextStyle(color: Colors.red)),
           ),

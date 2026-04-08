@@ -15,13 +15,12 @@ class WelcomeScreen extends StatelessWidget {
             child: Column(
               children: [
                 const SizedBox(height: 180),
-                // Using a Stack to overlap the text on the bottom white space of the logo
                 Stack(
                   alignment: Alignment.bottomCenter,
                   children: [
                     Image.asset(
                       'assets/logo.png',
-                      height: 300, // Reduced from 550 to move the button up
+                      height: 300,
                       fit: BoxFit.contain,
                       errorBuilder: (context, error, stackTrace) {
                         return Container(
@@ -40,7 +39,7 @@ class WelcomeScreen extends StatelessWidget {
                       },
                     ),
                     const Positioned(
-                      bottom: 100, // Moved down from 200 to bring it closer to the button
+                      bottom: 100,
                       child: Text(
                         'Elevate Your Learning Experience',
                         textAlign: TextAlign.center,
@@ -53,7 +52,6 @@ class WelcomeScreen extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 0), // Removed the gap between Stack and button
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(

@@ -135,6 +135,8 @@ class _StudentDashboardState extends State<StudentDashboard> with SingleTickerPr
   }
 
   Widget _buildFilteredList(String filter) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+
     List<MapEntry<dynamic, dynamic>> sessions = _cachedSessions!.entries.where((entry) {
       final session = entry.value as Map;
       bool matchesUser = session['degree'] == _userDegree && session['batch'] == _userBatch;
@@ -143,11 +145,13 @@ class _StudentDashboardState extends State<StudentDashboard> with SingleTickerPr
 
       final int timestamp = session['timestamp'] ?? 0;
       final bool isLive = session['isLive'] ?? false;
-      final now = DateTime.now().millisecondsSinceEpoch;
+
+      // HIDE PAST SESSIONS: Not live and scheduled time is in the past
+      if (!isLive && timestamp < now) return false;
 
       // Category filtering
       if (filter == 'upcoming') {
-        if (timestamp <= now || isLive) return false;
+        if (timestamp < now || isLive) return false;
       } else if (filter == 'ongoing') {
         if (!isLive) return false;
       }

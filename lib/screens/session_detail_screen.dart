@@ -52,7 +52,10 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
                   .ref()
                   .child('sessions')
                   .child(widget.sessionId)
-                  .update({'isLive': false});
+                  .update({
+                'isLive': false,
+                'hasEnded': true, // NEW: Mark that this session was ended by admin
+              });
               if (mounted) {
                 Navigator.pop(context);
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -78,20 +81,12 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
 
         var sessionData = snapshot.data!.snapshot.value as Map;
         bool isLive = sessionData['isLive'] ?? false;
-        final int timestamp = sessionData['timestamp'] ?? 0;
-        final now = DateTime.now().millisecondsSinceEpoch;
-        bool isPast = !isLive && timestamp < now;
+        bool hasEnded = sessionData['hasEnded'] ?? false; // Check the new flag
 
         return Scaffold(
           appBar: AppBar(
             title: Text(widget.moduleName),
             actions: [
-              if (!_isLoadingRole && _userRole == 'admin' && isLive)
-                IconButton(
-                  icon: const Icon(Icons.stop_circle, color: Colors.white),
-                  tooltip: 'End Session',
-                  onPressed: _endSession,
-                ),
               Padding(
                 padding: const EdgeInsets.only(right: 16),
                 child: Icon(
@@ -101,13 +96,25 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
               ),
             ],
           ),
-          body: (isLive || isPast) ? _buildQuestionList(isLive) : _buildEmptyState(),
-          floatingActionButton: (isLive && !_isLoadingRole && _userRole == 'student')
-              ? FloatingActionButton.extended(
-                  onPressed: () => _showAskQuestionSheet(context),
-                  label: const Text('Ask a Question'),
-                  icon: const Icon(Icons.question_answer),
-                )
+          // Show questions ONLY if it is Live OR it was specifically marked as Ended (History)
+          body: (isLive || hasEnded) ? _buildQuestionList(isLive) : _buildEmptyState(),
+          floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+          floatingActionButton: (isLive && !_isLoadingRole)
+              ? (_userRole == 'student'
+                  ? FloatingActionButton.extended(
+                      onPressed: () => _showAskQuestionSheet(context),
+                      label: const Text('Ask a Question'),
+                      icon: const Icon(Icons.question_answer),
+                    )
+                  : _userRole == 'admin'
+                      ? FloatingActionButton.extended(
+                          onPressed: _endSession,
+                          label: const Text('End Live Session'),
+                          icon: const Icon(Icons.stop_circle),
+                          backgroundColor: Colors.red,
+                          foregroundColor: Colors.white,
+                        )
+                      : null)
               : null,
         );
       },
@@ -157,6 +164,10 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
             String questionId = questions[index].key;
             bool isMyQuestion = questionData['studentID'] == _currentUserId;
             bool isRead = questionData['isRead'] ?? false;
+            
+            final int questionTimestamp = questionData['timestamp'] ?? 0;
+            final int now = DateTime.now().millisecondsSinceEpoch;
+            bool isWithinEditWindow = (now - questionTimestamp) < 600000;
 
             return FutureBuilder<DataSnapshot>(
               future: FirebaseDatabase.instance.ref().child('users').child(questionData['studentID']).child('name').get(),
@@ -233,10 +244,11 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                IconButton(
-                                  icon: const Icon(Icons.edit, size: 18, color: Colors.grey),
-                                  onPressed: () => _showAskQuestionSheet(context, existingQuestion: questionData['text'], questionId: questionId),
-                                ),
+                                if (isWithinEditWindow)
+                                  IconButton(
+                                    icon: const Icon(Icons.edit, size: 18, color: Colors.grey),
+                                    onPressed: () => _showAskQuestionSheet(context, existingQuestion: questionData['text'], questionId: questionId),
+                                  ),
                                 IconButton(
                                   icon: const Icon(Icons.delete, size: 18, color: Colors.redAccent),
                                   onPressed: () => _deleteQuestion(questionId),

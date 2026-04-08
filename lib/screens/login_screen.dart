@@ -17,33 +17,112 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passwordController = TextEditingController();
   bool _isAdminPortal = false;
 
+  final String _secretAdminCode = "Lift2026";
+
+  void _forgotPassword() async {
+    if (_emailController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter your email first.')),
+      );
+      return;
+    }
+
+    final authService = Provider.of<AuthService>(context, listen: false);
+    try {
+      await authService.sendPasswordResetEmail(_emailController.text.trim());
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Password reset link sent! Check your inbox.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: ${e.toString()}')),
+        );
+      }
+    }
+  }
+
+  Future<bool> _promptAdminCode() async {
+    final codeController = TextEditingController();
+    bool? result = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: const Text('Admin Verification'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Please enter the specialized admin access code to proceed.'),
+            const SizedBox(height: 16),
+            TextField(
+              controller: codeController,
+              decoration: const InputDecoration(
+                labelText: 'Access Code',
+                border: OutlineInputBorder(),
+              ),
+              obscureText: true,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              if (codeController.text == _secretAdminCode) {
+                Navigator.pop(context, true);
+              } else {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Invalid Access Code')),
+                );
+              }
+            },
+            child: const Text('Verify'),
+          ),
+        ],
+      ),
+    );
+    return result ?? false;
+  }
+
   void _signIn() async {
     final authService = Provider.of<AuthService>(context, listen: false);
     
-    // Attempt standard sign-in first
     final userCredential = await authService.signIn(_emailController.text, _passwordController.text);
     
     if (userCredential != null) {
-      // Fetch the role from database to verify portal access
       final snapshot = await authService.getUserData(userCredential.user!.uid);
       final userData = snapshot.value as Map?;
       final String role = userData?['role'] ?? 'student';
 
       if (mounted) {
         if (_isAdminPortal && role != 'admin') {
-          // User is trying to access admin portal but is a student
           await authService.signOut();
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Access Denied: You do not have admin privileges.')),
           );
         } else if (!_isAdminPortal && role == 'admin') {
-          // Admin is trying to access student portal
           await authService.signOut();
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Admins must use the Admin Portal.')),
           );
+        } else if (_isAdminPortal && role == 'admin') {
+          bool isVerified = await _promptAdminCode();
+          if (isVerified) {
+            if (mounted) {
+              Navigator.pushReplacement(
+                context,
+                MaterialPageRoute(builder: (context) => const NavigationHandler()),
+              );
+            }
+          } else {
+            await authService.signOut();
+          }
         } else {
-          // Role matches the portal type
           Navigator.pushReplacement(
             context,
             MaterialPageRoute(builder: (context) => const NavigationHandler()),
@@ -82,7 +161,7 @@ class _LoginScreenState extends State<LoginScreen> {
             Align(
               alignment: Alignment.centerRight,
               child: TextButton(
-                onPressed: () {},
+                onPressed: _forgotPassword,
                 child: const Text('Forgot Password?'),
               ),
             ),

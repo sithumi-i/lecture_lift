@@ -64,17 +64,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
           }
 
           Map<dynamic, dynamic> sessionsMap = snapshot.data!.snapshot.value as Map<dynamic, dynamic>;
-          final now = DateTime.now().millisecondsSinceEpoch;
 
           List<MapEntry<dynamic, dynamic>> historySessions = sessionsMap.entries.where((entry) {
             final session = entry.value as Map;
-            final bool isLive = session['isLive'] ?? false;
-            final int timestamp = session['timestamp'] ?? 0;
-
-            // Define History: Not Live AND (Timestamp has passed)
-            bool isPast = !isLive && timestamp < now;
-
-            if (!isPast) return false;
+            
+            // HISTORY LOGIC: Only show sessions that were explicitly ended by the admin
+            final bool hasEnded = session['hasEnded'] ?? false;
+            if (!hasEnded) return false;
 
             // Role-based filtering
             if (_userRole == 'student') {
